@@ -1,0 +1,6 @@
+// node render.js <assets> <out> <subsamples> [stills "1.2,3.4" | range "from:to" in frames]
+const {chromium}=require('playwright'),fs=require('fs'),path=require('path');const [A,OUTD,SS,ST]=process.argv.slice(2),n=+SS;fs.mkdirSync(OUTD,{recursive:true});
+(async()=>{const b=await chromium.launch({args:['--allow-file-access-from-files']});const open=async()=>{const p=await b.newPage({viewport:{width:1080,height:1920}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto('file://'+path.resolve(__dirname,'index.html'));
+await p.evaluate(async a=>{window.ASSETS='file://'+a;await Promise.all(['800 20px IT','500 20px IT','20px AF'].map(f=>document.fonts.load(f)));fit()},A);return p};
+const p0=await open(),D=await p0.evaluate(()=>DUR),N=Math.round(D*30);let fr=[...Array(N).keys()];if(ST)fr=ST.includes(':')?fr.slice(...ST.split(':').map(Number)):ST.split(',').map(x=>Math.round(x*30));
+let i=0;console.log(D,fr.length);await Promise.all([0,1,2,3].map(async k=>{const p=k?await open():p0;while(i<fr.length){const f=fr[i++];for(let s=0;s<n;s++){await p.evaluate(([t,f])=>seek(t,f),[(f+s/n*.6)/30,f/30]);await p.screenshot({path:`${OUTD}/${String(f*n+s).padStart(5,'0')}.jpg`,type:'jpeg',quality:95})}}}));await b.close()})();
