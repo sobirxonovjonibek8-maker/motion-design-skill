@@ -1,0 +1,22 @@
+<!doctype html><meta charset=utf8>
+<style>
+@font-face{font-family:OP;src:url(fonts/Overpasswght900.ttf);font-weight:900}
+@font-face{font-family:OP;src:url(fonts/Overpasswght700.ttf);font-weight:700}
+@font-face{font-family:AF;src:url(fonts/AbrilFatface.ttf)}
+@font-face{font-family:MT;src:url(fonts/Montserratwght700.ttf)}
+*{box-sizing:border-box;margin:0}
+:root{--g:#006747;--gd:#004D36;--y:#FFC72C;--a:#1E2225;--w:#fff}
+body{width:1080px;height:1920px;overflow:hidden;background:#1E2225;font-family:OP;font-weight:900;color:#fff}
+#stage,.sc,.abs{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden}
+.v{position:absolute;left:0;top:0;width:1080px;height:1350px;transform-origin:490px 700px}
+.sign{position:absolute;background:var(--g);border-radius:34px;box-shadow:0 22px 40px rgba(0,30,20,.28)}
+.sign:before{content:"";position:absolute;inset:11px;border:7px solid #fff;border-radius:24px}
+.sign>div{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1}
+.t{position:absolute;white-space:nowrap;line-height:1}
+svg{position:absolute;left:0;top:0;overflow:visible}
+#cap{position:absolute;left:0;width:1080px;top:1548px;height:110px;display:flex;justify-content:center;align-items:center;gap:22px;font-size:92px;text-transform:uppercase;letter-spacing:-1px;white-space:nowrap}
+#cap span{display:inline-block;padding-top:14px}
+.row{position:absolute;left:60px;width:960px;height:132px;border-radius:26px;background:#fff;color:var(--g);font-size:62px;line-height:132px;padding-left:158px;padding-top:7px;white-space:nowrap;letter-spacing:-1px}
+</style>
+<div id=stage></div>
+<script src=map-data.js></script><script src=words.js></script><script src=main.js></script>
