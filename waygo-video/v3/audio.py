@@ -2,11 +2,25 @@
 import numpy as np,subprocess,sys
 SR=48000;HOLD=0
 EDL=[('A',.28,2.52),('A',2.70,4.98),('A',5.30,8.95),('B',1.15,5.98),('B',6.98,10.95),('B',11.22,14.05),('C',.62,5.45),('C',5.85,11.78),('D',.62,4.28),('D',4.84,8.24),('D',9.14,13.75)]
+def nn(raw,wet):
+  # RNNoise (pip install pyrnnoise); output is latency-aligned with the input before mixing
+  import tempfile,os,wave
+  from pyrnnoise import RNNoise
+  d=tempfile.mkdtemp();f,g=d+"/i.wav",d+"/o.wav";w=wave.open(f,"wb");w.setnchannels(1);w.setsampwidth(2);w.setframerate(SR);w.writeframes((np.clip(raw,-1,1)*32767).astype(np.int16).tobytes());w.close()
+  for _ in RNNoise(SR).denoise_wav(f,g):pass
+  w=wave.open(g);y=np.frombuffer(w.readframes(w.getnframes()),np.int16).astype(np.float64)/32768;n=min(len(y),len(raw));y=y[:n];r=raw[:n]
+  c=np.fft.irfft(np.fft.rfft(y,2*n)*np.conj(np.fft.rfft(r,2*n)));L=int(np.argmax(np.abs(np.r_[c[-2400:],c[:2400]])))-2400;y=np.roll(y,-L);print("lag",L)
+  return (y*wet+r*(1-wet)).astype(np.float32)
+def ff(inp,af,x=None):
+  r=subprocess.run(["ffmpeg","-v","error",*inp,"-af",af,"-ac","1","-ar",str(SR),"-f","f32le","-"],input=x,capture_output=True).stdout;return np.frombuffer(r,np.float32).copy()
+WET=dict(A=.6,B=.6,C=.97,D=.9)
 def load(i,c):
-  # C was recorded on the phone mic (noisier, boomier): stronger denoise and a bit more presence
-  pre="highpass=f=110,afftdn=nr=11:nf=-42,equalizer=f=350:t=q:w=1:g=-3,equalizer=f=3500:t=q:w=1:g=5," if c=='C' else "highpass=f=80,afftdn=nr=10:nf=-50,equalizer=f=3200:t=q:w=1:g=2,"
-  r=subprocess.run(["ffmpeg","-v","error","-i",sys.argv[i],"-map","0:a:0","-af",pre+"acompressor=threshold=-24dB:ratio=3:attack=8:release=140:makeup=4dB","-ac","1","-ar",str(SR),"-f","f32le","-"],capture_output=True).stdout
-  x=np.frombuffer(r,np.float32).copy();h=2400;e=np.sqrt((x[:len(x)//h*h].reshape(-1,h)**2).mean(1));return x*.17/np.sqrt((e[e>np.percentile(e,97)*.25]**2).mean())
+  raw=ff(["-i",sys.argv[i],"-map","0:a:0"],"highpass=f=85")
+  raw=nn(raw*min(8,.7/np.abs(raw).max()),WET[c])
+  # C was recorded on the phone mic: less boxy, more presence
+  eq="equalizer=f=300:t=q:w=1:g=-3,equalizer=f=3500:t=q:w=1:g=5,equalizer=f=8000:t=q:w=1:g=3," if c=='C' else "equalizer=f=3200:t=q:w=1:g=2.5,"
+  x=ff(["-f","f32le","-ar",str(SR),"-ac","1","-i","-"],eq+"acompressor=threshold=-24dB:ratio=3:attack=8:release=140:makeup=4dB",raw.tobytes())
+  h=2400;e=np.sqrt((x[:len(x)//h*h].reshape(-1,h)**2).mean(1));return x*.2/np.sqrt((e[e>np.percentile(e,97)*.25]**2).mean())
 V={c:load(i+1,c) for i,c in enumerate('ABCD')};parts=[]
 for c,a,b in EDL:
   n0=round((b-a)*SR);s=V[c][int(a*SR):int(a*SR)+n0].copy();s=np.pad(s,(0,n0-len(s)));n=int(.015*SR);s[:n]*=np.linspace(0,1,n);s[-n:]*=np.linspace(1,0,n)
@@ -102,6 +116,16 @@ w_('D',9.2,.3);add(O('D',9.62),fx,clunk(),.4);add(O('D',9.62),fx,ding(1318),.12)
 for i in range(10):add(O('D',10.32)+i*.075,fx,tick,.4);add(O('D',10.32)+i*.075,fx,pop(900),.05)
 w_('D',11.32,.25);w_('D',12.1,.34,.45);add(O('D',12.1),fx,boom(1.4),.6);add(O('D',12.1),fx,ding(659),.1);add(O('D',12.1)+.1,fx,ding(988),.09);add(O('D',12.55),fx,clunk(),.35)
 mus/=np.abs(mus).max();fade=np.minimum(1,np.arange(N)/SR/.15)
-L=v+mus*duck*.2*fade*np.minimum(1,(N-np.arange(N))/SR/.5)+fx*.5;x=np.tanh(L*.95)
-subprocess.run(["ffmpeg","-v","error","-y","-f","f32le","-ar",str(SR),"-ac","1","-i","-","-af","loudnorm=I=-14:TP=-1.5:LRA=9:linear=false,volume=1.6dB,alimiter=limit=0.84:level=false,aresample=48000","-ac","2",sys.argv[5]],input=x.astype(np.float32).tobytes(),check=True)
-print(N/SR)
+L=v+mus*duck*.085*fade*np.minimum(1,(N-np.arange(N))/SR/.5)+fx*.24;x=np.tanh(L*.95)
+import re
+B=x.astype(np.float32).tobytes();pin=["ffmpeg","-hide_banner","-nostats","-y","-f","f32le","-ar",str(SR),"-ac","1","-i","-"]
+def master(g,out):
+  # constant gain + limiter, so pauses are not pumped up
+  r=subprocess.run(pin+["-af",f"volume={g}dB,alimiter=limit=0.84:attack=3:release=60:level=false,aformat=channel_layouts=stereo,ebur128=framelog=quiet",*out],input=B,capture_output=True).stderr.decode();return float(re.findall(r"I:\s+(-?[\d.]+) LUFS",r)[-1])
+g=0
+for _ in range(4):g+=-12.5-master(g,["-f","null","-"])
+print("gain",round(g,1),"LUFS",master(g,["-ar","48000",sys.argv[5]]))
+bed=mus*duck*.085+fx*.24;h=2400;r=lambda z:np.sqrt((z[:len(z)//h*h].reshape(-1,h)**2).mean(1))
+ev=r(v);sp=ev>.06;print(N/SR,"voice over bed dB",round(20*np.log10(np.sqrt((ev[sp]**2).mean()/(r(bed)[sp]**2).mean())),1))
+for k,c in V.items():
+  e=20*np.log10(r(c)+1e-7);print(k,"speech",round(np.percentile(e,90),1),"noise",round(np.percentile(e,10),1))
