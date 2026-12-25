@@ -19,7 +19,7 @@ def load(i,c):
   raw=nn(raw*min(8,.7/np.abs(raw).max()),WET[c])
   # C was recorded on the phone mic: less boxy, more presence
   eq="equalizer=f=300:t=q:w=1:g=-3,equalizer=f=3500:t=q:w=1:g=5,equalizer=f=8000:t=q:w=1:g=3," if c=='C' else "equalizer=f=3200:t=q:w=1:g=2.5,"
-  x=ff(["-f","f32le","-ar",str(SR),"-ac","1","-i","-"],eq+"acompressor=threshold=-24dB:ratio=3:attack=8:release=140:makeup=4dB",raw.tobytes())
+  x=ff(["-f","f32le","-ar",str(SR),"-ac","1","-i","-"],eq+"acompressor=threshold=-26dB:ratio=4:attack=5:release=120:makeup=6dB",raw.tobytes())
   h=2400;e=np.sqrt((x[:len(x)//h*h].reshape(-1,h)**2).mean(1));return x*.2/np.sqrt((e[e>np.percentile(e,97)*.25]**2).mean())
 V={c:load(i+1,c) for i,c in enumerate('ABCD')};parts=[]
 for c,a,b in EDL:
@@ -116,16 +116,16 @@ w_('D',9.2,.3);add(O('D',9.62),fx,clunk(),.4);add(O('D',9.62),fx,ding(1318),.12)
 for i in range(10):add(O('D',10.32)+i*.075,fx,tick,.4);add(O('D',10.32)+i*.075,fx,pop(900),.05)
 w_('D',11.32,.25);w_('D',12.1,.34,.45);add(O('D',12.1),fx,boom(1.4),.6);add(O('D',12.1),fx,ding(659),.1);add(O('D',12.1)+.1,fx,ding(988),.09);add(O('D',12.55),fx,clunk(),.35)
 mus/=np.abs(mus).max();fade=np.minimum(1,np.arange(N)/SR/.15)
-L=v+mus*duck*.085*fade*np.minimum(1,(N-np.arange(N))/SR/.5)+fx*.24;x=np.tanh(L*.95)
+L=v+mus*duck*.042*fade*np.minimum(1,(N-np.arange(N))/SR/.5)+fx*.1;x=np.tanh(L*.95)
 import re
 B=x.astype(np.float32).tobytes();pin=["ffmpeg","-hide_banner","-nostats","-y","-f","f32le","-ar",str(SR),"-ac","1","-i","-"]
 def master(g,out):
   # constant gain + limiter, so pauses are not pumped up
-  r=subprocess.run(pin+["-af",f"volume={g}dB,alimiter=limit=0.84:attack=3:release=60:level=false,aformat=channel_layouts=stereo,ebur128=framelog=quiet",*out],input=B,capture_output=True).stderr.decode();return float(re.findall(r"I:\s+(-?[\d.]+) LUFS",r)[-1])
+  r=subprocess.run(pin+["-af",f"volume={g}dB,alimiter=limit=0.89:attack=3:release=60:level=false,aformat=channel_layouts=stereo,ebur128=framelog=quiet",*out],input=B,capture_output=True).stderr.decode();return float(re.findall(r"I:\s+(-?[\d.]+) LUFS",r)[-1])
 g=0
-for _ in range(4):g+=-12.5-master(g,["-f","null","-"])
+for _ in range(6):g+=-10-master(g,["-f","null","-"])
 print("gain",round(g,1),"LUFS",master(g,["-ar","48000",sys.argv[5]]))
-bed=mus*duck*.085+fx*.24;h=2400;r=lambda z:np.sqrt((z[:len(z)//h*h].reshape(-1,h)**2).mean(1))
+bed=mus*duck*.042+fx*.1;h=2400;r=lambda z:np.sqrt((z[:len(z)//h*h].reshape(-1,h)**2).mean(1))
 ev=r(v);sp=ev>.06;print(N/SR,"voice over bed dB",round(20*np.log10(np.sqrt((ev[sp]**2).mean()/(r(bed)[sp]**2).mean())),1))
 for k,c in V.items():
   e=20*np.log10(r(c)+1e-7);print(k,"speech",round(np.percentile(e,90),1),"noise",round(np.percentile(e,10),1))
